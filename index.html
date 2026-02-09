@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <meta name="theme-color" content="#fbbf24">
+    <meta name="author" content="rasa">
+    <title>بەڕێوەبەری کار و تاعەتەکانی ڕەمەزان - تەواو</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        .animate-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        .mobile-scroll {
+            -webkit-overflow-scrolling: touch;
+            overflow-y: auto;
+        }
+        
+        .juz-container {
+            margin-top: 12px;
+            padding: 16px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        
+        .ayah-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 12px;
+            border-right: 3px solid #10b981;
+        }
+        
+        .arabic-text {
+            font-size: 20px;
+            line-height: 2;
+            color: white;
+            text-align: right;
+            font-family: 'Traditional Arabic', 'Arial', sans-serif;
+            margin-bottom: 8px;
+        }
+        
+        .kurdish-text {
+            font-size: 14px;
+            line-height: 1.8;
+            color: #a7f3d0;
+            text-align: right;
+            margin-bottom: 6px;
+        }
+        
+        .tafsir-text {
+            font-size: 13px;
+            line-height: 1.6;
+            color: #fde68a;
+            text-align: right;
+            background: rgba(251, 191, 36, 0.1);
+            padding: 8px;
+            border-radius: 6px;
+        }
+        
+        .ayah-number {
+            display: inline-block;
+            background: #10b981;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-left: 8px;
+            font-weight: bold;
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .juz-expand-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 8px;
+        }
+        
+        .juz-expand-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.02);
+        }
+        
+        audio {
+            width: 100%;
+            margin: 10px 0;
+        }
+        
+        .surah-header {
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            text-align: center;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-950 via-purple-950 to-pink-950 min-h-screen">
+    <div id="app"></div>
+
+    <script>
+        // State Management
+        let state = {
+            currentDay: new Date().getDate(),
+            tasks: {},
+            newTask: '',
+            taskCategory: 'قورئان',
+            loading: true,
+            juzCache: {} // Cache for loaded juz data
+        };
+
+        // Juz information (consolidated single source of truth)
+        const juzData = {
+            1: { juzNumber: 1, nameKurdish: 'یەکەم - الفاتحە و بەقەرە', startSurah: 1, endSurah: 2, startAyah: 1, endAyah: 141, startPage: 1, endPage: 21 },
+            2: { juzNumber: 2, nameKurdish: 'دووەم - بەقەرە', startSurah: 2, endSurah: 2, startAyah: 142, endAyah: 252, startPage: 22, endPage: 41 },
+            3: { juzNumber: 3, nameKurdish: 'سێیەم - بەقەرە و ئالە عیمران', startSurah: 2, endSurah: 3, startAyah: 253, endAyah: 92, startPage: 42, endPage: 61 },
+            4: { juzNumber: 4, nameKurdish: 'چوارەم - ئالە عیمران و نیساء', startSurah: 3, endSurah: 4, startAyah: 93, endAyah: 23, startPage: 62, endPage: 81 },
+            5: { juzNumber: 5, nameKurdish: 'پێنجەم - نیساء', startSurah: 4, endSurah: 4, startAyah: 24, endAyah: 147, startPage: 82, endPage: 101 },
+            6: { juzNumber: 6, nameKurdish: 'شەشەم - نیساء و مائیدە', startSurah: 4, endSurah: 5, startAyah: 148, endAyah: 81, startPage: 102, endPage: 121 },
+            7: { juzNumber: 7, nameKurdish: 'حەوتەم - مائیدە و ئەنعام', startSurah: 5, endSurah: 6, startAyah: 82, endAyah: 110, startPage: 122, endPage: 141 },
+            8: { juzNumber: 8, nameKurdish: 'هەشتەم - ئەنعام و ئەعراف', startSurah: 6, endSurah: 7, startAyah: 111, endAyah: 87, startPage: 142, endPage: 161 },
+            9: { juzNumber: 9, nameKurdish: 'نۆیەم - ئەعراف و ئەنفال', startSurah: 7, endSurah: 8, startAyah: 88, endAyah: 40, startPage: 162, endPage: 181 },
+            10: { juzNumber: 10, nameKurdish: 'دەیەم - ئەنفال و تەوبە', startSurah: 8, endSurah: 9, startAyah: 41, endAyah: 92, startPage: 182, endPage: 201 },
+            11: { juzNumber: 11, nameKurdish: 'یازدەیەم - تەوبە و هوود', startSurah: 9, endSurah: 11, startAyah: 93, endAyah: 5, startPage: 202, endPage: 221 },
+            12: { juzNumber: 12, nameKurdish: 'دوازدەیەم - هوود و یووسف', startSurah: 11, endSurah: 12, startAyah: 6, endAyah: 52, startPage: 222, endPage: 241 },
+            13: { juzNumber: 13, nameKurdish: 'سێزدەیەم - یووسف و ئیبراهیم', startSurah: 12, endSurah: 14, startAyah: 53, endAyah: 52, startPage: 242, endPage: 261 },
+            14: { juzNumber: 14, nameKurdish: 'چواردەیەم - حیجر و نەحل', startSurah: 15, endSurah: 16, startAyah: 1, endAyah: 128, startPage: 262, endPage: 281 },
+            15: { juzNumber: 15, nameKurdish: 'پازدەیەم - ئیسراء و کەهف', startSurah: 17, endSurah: 18, startAyah: 1, endAyah: 74, startPage: 282, endPage: 301 },
+            16: { juzNumber: 16, nameKurdish: 'شازدەیەم - کەهف و تاها', startSurah: 18, endSurah: 20, startAyah: 75, endAyah: 135, startPage: 302, endPage: 321 },
+            17: { juzNumber: 17, nameKurdish: 'حەڤدەیەم - ئەنبیاء و حەج', startSurah: 21, endSurah: 22, startAyah: 1, endAyah: 78, startPage: 322, endPage: 341 },
+            18: { juzNumber: 18, nameKurdish: 'هەژدەیەم - مؤمینوون و فورقان', startSurah: 23, endSurah: 25, startAyah: 1, endAyah: 20, startPage: 342, endPage: 361 },
+            19: { juzNumber: 19, nameKurdish: 'نۆزدەیەم - فورقان و نەمل', startSurah: 25, endSurah: 27, startAyah: 21, endAyah: 55, startPage: 362, endPage: 381 },
+            20: { juzNumber: 20, nameKurdish: 'بیستەم - نەمل و عەنکەبووت', startSurah: 27, endSurah: 29, startAyah: 56, endAyah: 45, startPage: 382, endPage: 401 },
+            21: { juzNumber: 21, nameKurdish: 'بیست و یەکەم - عەنکەبووت و ئەحزاب', startSurah: 29, endSurah: 33, startAyah: 46, endAyah: 30, startPage: 402, endPage: 421 },
+            22: { juzNumber: 22, nameKurdish: 'بیست و دووەم - ئەحزاب و یاسین', startSurah: 33, endSurah: 36, startAyah: 31, endAyah: 27, startPage: 422, endPage: 441 },
+            23: { juzNumber: 23, nameKurdish: 'بیست و سێیەم - یاسین و زومەر', startSurah: 36, endSurah: 39, startAyah: 28, endAyah: 31, startPage: 442, endPage: 461 },
+            24: { juzNumber: 24, nameKurdish: 'بیست و چوارەم - زومەر و فوسسیلەت', startSurah: 39, endSurah: 41, startAyah: 32, endAyah: 46, startPage: 462, endPage: 481 },
+            25: { juzNumber: 25, nameKurdish: 'بیست و پێنجەم - فوسسیلەت و جاسیە', startSurah: 41, endSurah: 45, startAyah: 47, endAyah: 37, startPage: 482, endPage: 501 },
+            26: { juzNumber: 26, nameKurdish: 'بیست و شەشەم - ئەحقاف و زاریات', startSurah: 46, endSurah: 51, startAyah: 1, endAyah: 30, startPage: 502, endPage: 521 },
+            27: { juzNumber: 27, nameKurdish: 'بیست و حەوتەم - زاریات و حەدید', startSurah: 51, endSurah: 57, startAyah: 31, endAyah: 29, startPage: 522, endPage: 541 },
+            28: { juzNumber: 28, nameKurdish: 'بیست و هەشتەم - موجادەلە و تەحریم', startSurah: 58, endSurah: 66, startAyah: 1, endAyah: 12, startPage: 542, endPage: 561 },
+            29: { juzNumber: 29, nameKurdish: 'بیست و نۆیەم - مولک و مورسەلات', startSurah: 67, endSurah: 77, startAyah: 1, endAyah: 50, startPage: 562, endPage: 581 },
+            30: { juzNumber: 30, nameKurdish: 'سییەم - نەبەئ بۆ ناس', startSurah: 78, endSurah: 114, startAyah: 1, endAyah: 6, startPage: 582, endPage: 604 }
+        };
+
+        const defaultTasks = [
+            { text: 'خوێندنەوەی جوزئێک قورئان', category: 'قورئان', isJuzTask: true },
+            { text: 'نوێژی پێنج کات', category: 'نوێژ' },
+            { text: 'نوێژی تەڕاویح', category: 'نوێژ' },
+            { text: 'دوعای ئیفتار', category: 'دوعا' },
+            { text: 'دوعای سەحوور', category: 'دوعا' },
+            { text: 'خوێندنەوەی ئەزکاری بەیانی و ئێوارە', category: 'عبادەت' },
+            { text: 'زیکری ١٠٠ جار', category: 'عبادەت' },
+            { text: 'خێرخوازی بۆ موسڵمانان', category: 'دوعا' }
+        ];
+
+        const categories = {
+            'قورئان': { color: 'from-green-400 to-emerald-500', emoji: '📖' },
+            'نوێژ': { color: 'from-purple-400 to-indigo-500', emoji: '🕌' },
+            'دوعا': { color: 'from-yellow-400 to-orange-500', emoji: '🤲' },
+            'عبادەت': { color: 'from-pink-400 to-rose-500', emoji: '❤️' },
+            'زەکات': { color: 'from-blue-400 to-cyan-500', emoji: '💝' },
+            'هیتر': { color: 'from-gray-400 to-gray-600', emoji: '✨' }
+        };
+
+        // Fetch Juz data from Quran API
+        async function loadJuzData(juzNumber) {
+            if (state.juzCache[juzNumber]) {
+                return state.juzCache[juzNumber];
+            }
+
+            try {
+                const juzDetails = juzData[juzNumber];
+                
+                // Fetch from Quran.com API
+                const response = await fetch(`https://api.quran.com/api/v4/verses/by_juz/${juzNumber}?language=ku&words=false&translations=163&fields=text_uthmani&per_page=50`);
+                
+                if (!response.ok) {
+                    throw new Error('Failed to fetch Quran data');
+                }
+                
+                const data = await response.json();
+                state.juzCache[juzNumber] = data.verses || [];
+                
+                return state.juzCache[juzNumber];
+            } catch (error) {
+                console.error('Error loading juz:', error);
+                return null;
+            }
+        }
+
+        // Display Juz content
+        async function displayJuz(juzNumber, containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            container.innerHTML = `
+                <div class="text-center py-8">
+                    <div class="loading-spinner mx-auto"></div>
+                    <p class="text-white mt-4">چاوەڕوانبە... بارکردنی جوزی ${juzNumber}</p>
+                </div>
+            `;
+
+            const verses = await loadJuzData(juzNumber);
+            
+            if (!verses || verses.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8">
+                        <p class="text-red-300">⚠️ کێشە هەیە لە بارکردنی داتاکان</p>
+                        <p class="text-white text-sm mt-2">تکایە دڵنیابە لە هەبوونی ئینتەرنێت</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const juzDetails = juzData[juzNumber];
+            let currentSurah = null;
+            let html = `
+                <div class="mb-4 text-center">
+                    <div class="inline-block bg-gradient-to-r from-green-500 to-emerald-600 text-white px-6 py-3 rounded-xl font-bold shadow-lg">
+                        📖 جوزی ${juzNumber} - ${juzDetails.nameKurdish}
+                    </div>
+                </div>
+                
+                <!-- Audio Player -->
+                <div class="mb-4 bg-white bg-opacity-10 rounded-xl p-4">
+                    <p class="text-white text-sm mb-2 text-center font-bold">🎧 گوێگرتن لە جوزی ${juzNumber}</p>
+                    <audio controls class="w-full">
+                        <source src="https://server6.mp3quran.net/thubti/${juzNumber.toString().padStart(3, '0')}.mp3" type="audio/mpeg">
+                        <source src="https://server11.mp3quran.net/sds/${juzNumber.toString().padStart(3, '0')}.mp3" type="audio/mpeg">
+                        وەبگەڕەکەت پشتگیری دەنگ ناکات
+                    </audio>
+                    <p class="text-white text-xs mt-2 text-center opacity-70">
+                        💡 کلیک لە ▶️ بکە بۆ دەستپێکردن
+                    </p>
+                </div>
+                
+                <div class="space-y-3">
+            `;
+
+            for (const verse of verses) {
+                // Add surah header if it's a new surah
+                if (currentSurah !== verse.verse_key.split(':')[0]) {
+                    currentSurah = verse.verse_key.split(':')[0];
+                    const surahName = verse.chapter ? verse.chapter.name_arabic : '';
+                    html += `
+                        <div class="surah-header">
+                            <span class="text-lg">${surahName}</span>
+                        </div>
+                    `;
+                }
+
+                const arabicText = verse.text_uthmani || verse.text_indopak || '';
+                const kurdishTranslation = verse.translations && verse.translations.length > 0 
+                    ? verse.translations[0].text 
+                    : 'وەرگێڕان بەردەست نییە';
+
+                html += `
+                    <div class="ayah-container">
+                        <div class="flex items-start justify-between mb-2">
+                            <span class="ayah-number">${verse.verse_key}</span>
+                        </div>
+                        <p class="arabic-text">${arabicText}</p>
+                        <p class="kurdish-text">💬 ${kurdishTranslation}</p>
+                    </div>
+                `;
+            }
+
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        // Storage functions with improved error handling
+        function loadTasks() {
+            try {
+                const saved = localStorage.getItem('ramadan-tasks');
+                if (saved) {
+                    state.tasks = JSON.parse(saved);
+                } else {
+                    initializeDefaultTasks();
+                }
+            } catch (error) {
+                console.error('Error loading tasks:', error);
+                initializeDefaultTasks();
+            }
+            state.loading = false;
+            render();
+        }
+
+        function initializeDefaultTasks() {
+            for (let day = 1; day <= 30; day++) {
+                state.tasks[day] = defaultTasks.map((task, index) => {
+                    const taskData = {
+                        id: Date.now() + day * 1000 + index,
+                        text: task.text,
+                        category: task.category,
+                        completed: false,
+                        isDefault: true,
+                        time: '--:--'
+                    };
+                    
+                    if (task.isJuzTask) {
+                        const juz = day;
+                        const juzDetails = juzData[juz];
+                        taskData.juzNumber = juz;
+                        taskData.juzNameKurdish = juzDetails.nameKurdish;
+                        taskData.text = `خوێندنەوەی جوزی ${juz} - ${juzDetails.nameKurdish}`;
+                        taskData.isJuzTask = true;
+                    }
+                    
+                    return taskData;
+                });
+            }
+            saveTasks();
+        }
+
+        function saveTasks() {
+            try {
+                const data = JSON.stringify(state.tasks);
+                localStorage.setItem('ramadan-tasks', data);
+                return true;
+            } catch (error) {
+                console.error('Error saving tasks:', error);
+                if (error.name === 'QuotaExceededError') {
+                    alert('زۆرینەی شوێنی هەڵگرتن تێپەڕیوە. تکایە هەندێک زانیاری کۆن بسڕەوە');
+                } else {
+                    alert('کێشەیەک هەیە لە پاشەکەوتکردنی زانیاریەکان');
+                }
+                return false;
+            }
+        }
+
+        function addTask() {
+            if (!state.newTask.trim()) return;
+
+            const dayTasks = state.tasks[state.currentDay] || [];
+            dayTasks.push({
+                id: Date.now(),
+                text: state.newTask,
+                category: state.taskCategory,
+                completed: false,
+                isDefault: false,
+                time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+            });
+
+            state.tasks[state.currentDay] = dayTasks;
+            state.newTask = '';
+            saveTasks();
+            render();
+        }
+
+        function toggleTask(dayNum, taskId) {
+            const dayTasks = state.tasks[dayNum] || [];
+            const task = dayTasks.find(t => t.id === taskId);
+            if (task) {
+                task.completed = !task.completed;
+                if (task.completed) {
+                    task.time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+                }
+                saveTasks();
+                render();
+            }
+        }
+
+        function deleteTask(dayNum, taskId) {
+            state.tasks[dayNum] = (state.tasks[dayNum] || []).filter(t => t.id !== taskId);
+            saveTasks();
+            render();
+        }
+
+        function getDayStats(dayNum) {
+            const dayTasks = state.tasks[dayNum] || [];
+            const completed = dayTasks.filter(t => t.completed).length;
+            const total = dayTasks.length;
+            return { completed, total, percentage: total > 0 ? Math.round((completed / total) * 100) : 0 };
+        }
+
+        function getTotalStats() {
+            let totalTasks = 0;
+            let completedTasks = 0;
+            for (let day = 1; day <= 30; day++) {
+                const dayTasks = state.tasks[day] || [];
+                totalTasks += dayTasks.length;
+                completedTasks += dayTasks.filter(t => t.completed).length;
+            }
+            return { total: totalTasks, completed: completedTasks };
+        }
+
+        // Data Export/Import Logic
+        function exportData() {
+            const data = localStorage.getItem('ramadan-tasks');
+            if (!data) return alert('هیچ داتایەک نییە بۆ پاشەکەوتکردن');
+            
+            const blob = new Blob([data], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ramadan_progress_${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+                    // Basic validation to ensure it's the right kind of file
+                    if (typeof importedData === 'object') {
+                        state.tasks = importedData;
+                        saveTasks();
+                        render();
+                        alert('داتاکان بە سەرکەوتوویی گەڕانەوە! ✅');
+                    }
+                } catch (err) {
+                    alert('کێشەیەک لە فایلەکەدا هەیە: تەنها فایلی JSON دابنێ');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Render function
+        function render() {
+            const app = document.getElementById('app');
+            
+            if (state.loading) {
+                app.innerHTML = `
+                    <div class="min-h-screen flex items-center justify-center">
+                        <div class="text-center">
+                            <div class="loading-spinner mx-auto mb-4"></div>
+                            <p class="text-white text-2xl font-bold">چاوەڕوان بە...</p>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            const currentDayTasks = state.tasks[state.currentDay] || [];
+            const stats = getDayStats(state.currentDay);
+            const totalStats = getTotalStats();
+
+            app.innerHTML = `
+                
+                <div class="max-w-6xl mx-auto p-3 md:p-4 pb-24">
+                    <!-- Header -->
+                    <div class="text-center mb-6 md:mb-8 pt-4 md:pt-8">
+                        <div class="flex items-center justify-center gap-2 md:gap-4 mb-3 md:mb-4">
+                            <span class="text-2xl md:text-4xl animate-pulse">⭐</span>
+                            <div class="relative">
+                                <div class="absolute inset-0 bg-gradient-to-r from-yellow-400 to-orange-400 rounded-full blur-xl opacity-50"></div>
+                                <div class="relative bg-gradient-to-r from-yellow-400 to-orange-400 rounded-full p-3 md:p-5 shadow-2xl">
+                                    <span class="text-4xl md:text-6xl">🌙</span>
+                                </div>
+                            </div>
+                            <span class="text-2xl md:text-4xl animate-pulse">⭐</span>
+                        </div>
+                        <h1 class="text-3xl md:text-6xl font-bold text-white mb-2 md:mb-3 drop-shadow-lg">کار و تاعەتەکانی ڕەمەزان</h1>
+                        <p class="text-purple-200 text-base md:text-xl mb-2 md:mb-3">بەڕێوەبردنی ئیشە ڕۆژانەکانت بە ئاسانی</p>
+                        <div class="inline-flex items-center gap-2 bg-white bg-opacity-20 backdrop-blur-md rounded-full px-4 md:px-6 py-1 md:py-2">
+                            <span class="text-lg md:text-xl">✨</span>
+                            <p class="text-white font-bold text-sm md:text-base">٣٠ ڕۆژی پیرۆز</p>
+                        </div>
+                    </div>
+
+                    <!-- Stats -->
+                    <div class="grid grid-cols-3 gap-2 md:gap-4 mb-4 md:mb-8">
+                        <div class="bg-gradient-to-br from-blue-500 to-cyan-500 rounded-2xl md:rounded-3xl p-3 md:p-6 text-center shadow-2xl">
+                            <p class="text-white text-xs md:text-sm mb-1 md:mb-2 opacity-90">کۆی کارەکان</p>
+                            <p class="text-white text-2xl md:text-5xl font-bold">${totalStats.total}</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-green-400 to-emerald-500 rounded-2xl md:rounded-3xl p-3 md:p-6 text-center shadow-2xl">
+                            <p class="text-white text-xs md:text-sm mb-1 md:mb-2 opacity-90">تەواوکراوە</p>
+                            <p class="text-white text-2xl md:text-5xl font-bold">${totalStats.completed}</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-orange-400 to-red-500 rounded-2xl md:rounded-3xl p-3 md:p-6 text-center shadow-2xl">
+                            <p class="text-white text-xs md:text-sm mb-1 md:mb-2 opacity-90">ماوە</p>
+                            <p class="text-white text-2xl md:text-5xl font-bold">${totalStats.total - totalStats.completed}</p>
+                        </div>
+                    </div>
+
+                    <!-- Day Selector -->
+                    <div class="bg-white bg-opacity-10 backdrop-blur-md rounded-2xl md:rounded-3xl p-4 md:p-6 mb-4 md:mb-6 shadow-2xl border border-white border-opacity-20">
+                        <div class="flex items-center justify-between mb-3 md:mb-4">
+                            <h2 class="text-lg md:text-2xl font-bold text-white">هەڵبژاردنی ڕۆژ</h2>
+                            <div class="bg-white bg-opacity-20 rounded-full px-3 md:px-4 py-1 md:py-2">
+                                <span class="text-white font-bold text-sm md:text-base">ڕۆژی ${state.currentDay}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-6 md:grid-cols-10 gap-1 md:gap-2 mb-4 md:mb-6 mobile-scroll" style="max-height: 300px; overflow-y: auto;">
+                            ${Array.from({length: 30}, (_, i) => {
+                                const day = i + 1;
+                                const dayStats = getDayStats(day);
+                                const isActive = state.currentDay === day;
+                                let btnClass = 'aspect-square rounded-xl md:rounded-2xl font-bold text-sm md:text-lg transition-all transform hover:scale-110 relative ';
+                                
+                                if (isActive) {
+                                    btnClass += 'bg-gradient-to-br from-yellow-400 via-orange-400 to-red-400 text-white shadow-2xl scale-110 ring-2 md:ring-4 ring-yellow-300 ring-opacity-50';
+                                } else if (dayStats.percentage === 100) {
+                                    btnClass += 'bg-gradient-to-br from-green-400 to-emerald-500 text-white shadow-lg';
+                                } else if (dayStats.percentage > 0) {
+                                    btnClass += 'bg-gradient-to-br from-blue-400 to-cyan-400 text-white shadow-lg';
+                                } else {
+                                    btnClass += 'bg-white bg-opacity-10 text-white hover:bg-opacity-20 border border-white border-opacity-30';
+                                }
+                                
+                                let badge = '';
+                                if (dayStats.total > 0 && dayStats.percentage < 100) {
+                                    badge = `<div class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 md:w-6 md:h-6 flex items-center justify-center font-bold shadow-lg text-[10px] md:text-xs">${dayStats.total - dayStats.completed}</div>`;
+                                } else if (dayStats.percentage === 100) {
+                                    badge = `<div class="absolute -top-1 -right-1 bg-green-500 text-white rounded-full w-5 h-5 md:w-6 md:h-6 flex items-center justify-center shadow-lg text-xs md:text-sm">✓</div>`;
+                                }
+                                
+                                return `<button onclick="state.currentDay = ${day}; render();" class="${btnClass}">${day}${badge}</button>`;
+                            }).join('')}
+                        </div>
+                        
+                        <!-- Progress -->
+                        <div class="bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl md:rounded-2xl p-3 md:p-5 shadow-xl">
+                            <div class="flex items-center justify-between mb-2 md:mb-3">
+                                <span class="text-white font-bold text-base md:text-xl">پێشکەوتنی ڕۆژی ${state.currentDay}</span>
+                                <span class="text-yellow-300 font-bold text-xl md:text-3xl">${stats.percentage}%</span>
+                            </div>
+                            <div class="w-full bg-white bg-opacity-30 rounded-full h-3 md:h-4 overflow-hidden mb-2 md:mb-3">
+                                <div class="bg-gradient-to-r from-green-300 to-emerald-400 h-full rounded-full transition-all duration-500" style="width: ${stats.percentage}%"></div>
+                            </div>
+                            <div class="text-white text-xs md:text-sm opacity-90">${stats.completed} لە ${stats.total} کار تەواوکراوە</div>
+                        </div>
+                    </div>
+
+                    <!-- Add Task -->
+                    <div class="bg-white bg-opacity-10 backdrop-blur-md rounded-2xl md:rounded-3xl p-4 md:p-6 mb-4 md:mb-6 shadow-2xl border border-white border-opacity-20">
+                        <h2 class="text-lg md:text-2xl font-bold text-white mb-3 md:mb-4 text-right">زیادکردنی کاری نوێ بۆ ڕۆژی ${state.currentDay}</h2>
+                        
+                        <div class="space-y-3 md:space-y-4">
+                            <div>
+                                <label class="block text-white font-semibold mb-2 text-right text-sm md:text-base">کار یان تاعەت</label>
+                                <input type="text" id="newTaskInput" value="${state.newTask}" 
+                                    oninput="state.newTask = this.value"
+                                    onkeypress="if(event.key === 'Enter') addTask()"
+                                    class="w-full px-4 md:px-5 py-3 md:py-4 border-2 border-white border-opacity-30 rounded-xl md:rounded-2xl focus:border-yellow-400 focus:outline-none bg-white bg-opacity-20 text-white placeholder-purple-200 text-right text-base md:text-lg"
+                                    placeholder="بۆ نموونە: خوێندنەوەی سوورەتی کەهف">
+                            </div>
+
+                            <div>
+                                <label class="block text-white font-semibold mb-2 md:mb-3 text-right text-sm md:text-base">پۆلی کارەکە</label>
+                                <div class="grid grid-cols-3 md:grid-cols-6 gap-2 md:gap-3">
+                                    ${Object.entries(categories).map(([name, {color, emoji}]) => `
+                                        <button onclick="state.taskCategory = '${name}'; render();" 
+                                            class="py-3 md:py-4 px-2 md:px-3 rounded-xl md:rounded-2xl font-bold transition-all transform hover:scale-105 text-xs md:text-sm ${
+                                                state.taskCategory === name 
+                                                ? `bg-gradient-to-r ${color} text-white shadow-2xl scale-105 ring-2 md:ring-4 ring-white ring-opacity-30`
+                                                : 'bg-white bg-opacity-20 text-white hover:bg-opacity-30 border border-white border-opacity-30'
+                                            }">
+                                            <div class="text-2xl md:text-3xl mb-1 md:mb-2">${emoji}</div>
+                                            <div>${name}</div>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <button onclick="addTask()" class="w-full bg-gradient-to-r from-yellow-400 via-orange-400 to-red-400 text-white py-4 md:py-5 rounded-xl md:rounded-2xl font-bold text-lg md:text-xl hover:from-yellow-500 hover:via-orange-500 hover:to-red-500 transition-all transform hover:scale-105 shadow-2xl">
+                                ➕ زیادکردن
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tasks List -->
+                    <div class="bg-white bg-opacity-10 backdrop-blur-md rounded-2xl md:rounded-3xl p-4 md:p-6 shadow-2xl border border-white border-opacity-20">
+                        <h2 class="text-lg md:text-2xl font-bold text-white mb-4 md:mb-6 text-right">
+                            📖 کارەکانی ڕۆژی ${state.currentDay} (${currentDayTasks.length})
+                        </h2>
+
+                        ${currentDayTasks.length === 0 ? `
+                            <div class="text-center py-12 md:py-20">
+                                <div class="text-6xl md:text-8xl mb-4 md:mb-6 opacity-20">🌙</div>
+                                <p class="text-white text-opacity-60 text-base md:text-xl">هێشتا کارێک نییە</p>
+                            </div>
+                        ` : `
+                            <div class="space-y-2 md:space-y-3 mobile-scroll">
+                                ${currentDayTasks.map(task => {
+                                    const {color, emoji} = categories[task.category];
+                                    const hasJuz = task.isJuzTask && task.juzNumber;
+                                    const juzId = `juz-${task.id}`;
+                                    return `
+                                        <div class="p-3 md:p-5 rounded-xl md:rounded-2xl transition-all transform hover:scale-[1.02] ${
+                                            task.completed 
+                                                ? `bg-gradient-to-r ${color} shadow-xl`
+                                                : 'bg-white bg-opacity-20 hover:bg-opacity-25 border border-white border-opacity-30'
+                                        }">
+                                            <div class="flex items-start gap-2 md:gap-4">
+                                                <button onclick="toggleTask(${state.currentDay}, ${task.id})" 
+                                                    class="flex-shrink-0 transform hover:scale-110 transition-all mt-1">
+                                                    ${task.completed 
+                                                        ? '<div class="bg-white rounded-full p-1.5 md:p-1"><span class="text-xl md:text-3xl text-green-500">✓</span></div>'
+                                                        : '<div class="w-7 h-7 md:w-8 md:h-8 border-[3px] md:border-4 border-white rounded-full bg-white bg-opacity-10"></div>'
+                                                    }
+                                                </button>
+
+                                                <div class="flex-1 text-right">
+                                                    <p class="font-bold text-base md:text-lg mb-1 md:mb-2 ${task.completed ? 'line-through' : ''} text-white">
+                                                        ${task.text}
+                                                    </p>
+                                                    <div class="flex items-center justify-end gap-2 md:gap-3 flex-wrap">
+                                                        ${task.isDefault ? '<span class="bg-white bg-opacity-20 text-white text-[10px] md:text-xs px-2 md:px-3 py-0.5 md:py-1 rounded-full font-semibold">خودکار</span>' : ''}
+                                                        <span class="bg-white bg-opacity-20 text-white text-[10px] md:text-xs px-2 md:px-3 py-0.5 md:py-1 rounded-full font-semibold">
+                                                            ${task.category} ${emoji}
+                                                        </span>
+                                                        <span class="text-xs md:text-sm text-white text-opacity-80">
+                                                            🕐 ${task.time}
+                                                        </span>
+                                                    </div>
+                                                    
+                                                    ${hasJuz ? `
+                                                        <button onclick="(function() { 
+                                                            const el = document.getElementById('${juzId}'); 
+                                                            const btn = event.target.closest('button'); 
+                                                            const isHidden = el.style.display === 'none' || !el.style.display; 
+                                                            if (isHidden) {
+                                                                el.style.display = 'block';
+                                                                displayJuz(${task.juzNumber}, '${juzId}');
+                                                                btn.innerHTML = '❌ داخستن';
+                                                            } else {
+                                                                el.style.display = 'none';
+                                                                btn.innerHTML = '📖 خوێندنەوەی جوزی ${task.juzNumber}';
+                                                            }
+                                                        })();" 
+                                                                class="juz-expand-btn w-full mt-2">
+                                                            📖 خوێندنەوەی جوزی ${task.juzNumber}
+                                                        </button>
+                                                        <div class="juz-container mt-3" id="${juzId}" style="display: none;">
+                                                            <!-- Juz content will be loaded here -->
+                                                        </div>
+                                                    ` : ''}
+                                                </div>
+
+                                                ${!task.isDefault ? `
+                                                    <button onclick="deleteTask(${state.currentDay}, ${task.id})" 
+                                                        class="flex-shrink-0 text-red-300 hover:text-red-100 transform hover:scale-110 transition-all bg-white bg-opacity-20 rounded-full p-1.5 md:p-2">
+                                                        🗑️
+                                                    </button>
+                                                ` : ''}
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        `}
+                    </div>
+
+                    <!-- Quote -->
+                    <div class="bg-gradient-to-r from-yellow-400 via-orange-400 to-red-400 rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-2xl text-center mt-6 md:mt-8 mb-6 md:mb-8">
+                        <div class="flex items-center justify-center gap-2 md:gap-3 mb-3 md:mb-4">
+                            <span class="text-2xl md:text-3xl">⭐</span>
+                            <span class="text-2xl md:text-3xl">✨</span>
+                            <span class="text-2xl md:text-3xl">⭐</span>
+                        </div>
+                        <p class="text-white text-xl md:text-3xl font-bold mb-2 md:mb-3">
+                            "خَيْرُ الأَعْمَالِ أَدْوَمُهَا وَإِنْ قَلَّ"
+                        </p>
+                        <p class="text-white text-base md:text-xl opacity-95">
+                            باشترین کار بەردەوامترینیانە ئەگەرچی کەم بێت
+                        </p>
+                    </div>
+
+                    <!-- Export/Import Buttons -->
+                    <div class="flex gap-2 mb-6 justify-center">
+                        <button onclick="exportData()" class="flex-1 max-w-[200px] bg-white bg-opacity-10 hover:bg-opacity-20 text-white py-2 rounded-xl text-[10px] md:text-xs border border-white border-opacity-20 transition-all active:scale-95">
+                            📥 پاشەکەوت (Backup)
+                        </button>
+                        <button onclick="document.getElementById('importFile').click()" class="flex-1 max-w-[200px] bg-white bg-opacity-10 hover:bg-opacity-20 text-white py-2 rounded-xl text-[10px] md:text-xs border border-white border-opacity-20 transition-all active:scale-95">
+                            📤 گەڕاندنەوە (Restore)
+                        </button>
+                        <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+                    </div>
+                </div>
+            `;
+            
+            // REMOVED AUTO-FOCUS - This was causing the issue
+        }
+
+        // Expose functions to global scope for onclick handlers
+        window.addTask = addTask;
+        window.toggleTask = toggleTask;
+        window.deleteTask = deleteTask;
+        window.exportData = exportData;
+        window.importData = importData;
+        window.displayJuz = displayJuz;
+
+        // Initialize
+        window.onload = function() {
+            const today = new Date();
+            const dayOfMonth = today.getDate();
+            if (dayOfMonth >= 1 && dayOfMonth <= 30) {
+                state.currentDay = dayOfMonth;
+            }
+            loadTasks();
+        };
+    </script>
+</body>
+</html>
